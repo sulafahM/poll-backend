@@ -1,0 +1,94 @@
+
+# "service" is the name of this project. This will also be added to your AWS resource names.
+service: poll-backend
+
+useDotenv: true
+
+stages:
+  default:
+    params:
+      tableName: "polls-table-${sls:stage}"
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1 # It’s good to define this explicitly!
+
+  # Simplified CORS: Let your handler.js code do the work!
+  httpApi:
+    cors: true # This simple setting handles the preflight OPTIONS requests.
+
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:Query
+            - dynamodb:Scan
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+          Resource:
+            - Fn::GetAtt:
+                - PollsTable
+                - Arn
+
+  environment:
+    POLLS_TABLE: polls-table-dev
+    SMTP_HOST: ${env:SMTP_HOST}
+    SMTP_USER: ${env:SMTP_USER}
+    SMTP_PORT: ${env:SMTP_PORT}
+    SMTP_PASS: ${env:SMTP_PASS}
+
+functions:
+  createPoll:
+    handler: handlers/createPoll.handler # Path to file . export name
+    events:
+      - httpApi:
+          path: /polls
+          method: post
+
+  getPoll:
+    handler: handlers/getPoll.handler
+    events:
+      - httpApi:
+          path: /polls/{id}
+          method: get
+
+  vote:
+    handler: handlers/vote.handler
+    events:
+      - httpApi:
+          path: /polls/{id}/vote
+          method: post
+
+  sendResults:
+    handler: handlers/sendResults.handler
+    events:
+      - httpApi:
+          path: /polls/{id}/results
+          method: post
+          
+
+resources:
+  Resources:
+    PollsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        AttributeDefinitions:
+          - AttributeName: pollId
+            AttributeType: S
+
+        KeySchema:
+          - AttributeName: pollId
+            KeyType: HASH
+
+        BillingMode: PAY_PER_REQUEST
+
+        TableName: polls-table-dev
+
+# api:
+  #   handler: handler.handler
+  #   events:
+  #     - httpApi: "*"
